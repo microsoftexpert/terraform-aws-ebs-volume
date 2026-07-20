@@ -1,4 +1,4 @@
-# tf-mod-aws-ebs-volume — SCOPE
+# terraform-aws-ebs-volume — SCOPE
 
 Composite module for a secure-by-default Amazon EBS volume. It owns the volume plus
 an optional attachment to an instance and an optional point-in-time snapshot, so one
@@ -20,17 +20,17 @@ The module manages **all** of the following (allow-list):
 
 Referenced by `arn`/`id`, never created here:
 
-- Target EC2 instance — `instance_id` (from `tf-mod-aws-ec2-instance`)
-- KMS CMK for encryption — `kms_key_arn` (from `tf-mod-aws-kms`)
+- Target EC2 instance — `instance_id` (from `terraform-aws-ec2-instance`)
+- KMS CMK for encryption — `kms_key_arn` (from `terraform-aws-kms`)
 - Source snapshot to restore from — `snapshot_id` (by id)
 
 ## Consumes
 
 | Input | Type | Source module |
 |---|---|---|
-| `availability_zone` | `string` (AZ name) | `tf-mod-aws-vpc` (subnet AZ) |
-| `instance_id` | `string` (instance id) | `tf-mod-aws-ec2-instance` |
-| `kms_key_arn` | `string` (KMS key ARN) | `tf-mod-aws-kms` |
+| `availability_zone` | `string` (AZ name) | `terraform-aws-vpc` (subnet AZ) |
+| `instance_id` | `string` (instance id) | `terraform-aws-ec2-instance` |
+| `kms_key_arn` | `string` (KMS key ARN) | `terraform-aws-kms` |
 | `snapshot_id` | `string` (snapshot id) | external / prior snapshot |
 
 ## Required IAM permissions
@@ -126,7 +126,7 @@ Least-privilege actions the Terraform identity needs:
 - The target instance and CMK are **consumed by reference** from sibling modules,
   keeping this module's blast radius to a single volume.
 - Root volumes are deliberately **out of scope** — those belong to the instance's
-  `root_block_device` in `tf-mod-aws-ec2-instance`; this module is for additional
+  `root_block_device` in `terraform-aws-ec2-instance`; this module is for additional
   data volumes and standalone volumes.
 - Snapshot is optional and one-shot; ongoing scheduled backups belong to
-  `tf-mod-aws-backup` (Data Lifecycle / AWS Backup), referenced separately.
+  `terraform-aws-backup` (Data Lifecycle / AWS Backup), referenced separately.

@@ -37,16 +37,16 @@ Whether it's a star, a professional connection, or a coffee, every gesture helps
 
 ## 🗺️ Where this fits in the family
 
-`tf-mod-aws-ebs-volume` is a **compute data-plane module** — it consumes an AZ from networking, a CMK from KMS, and an instance id from compute, and feeds backup/observability downstream.
+`terraform-aws-ebs-volume` is a **compute data-plane module** — it consumes an AZ from networking, a CMK from KMS, and an instance id from compute, and feeds backup/observability downstream.
 
 ```mermaid
 flowchart LR
- vpc["tf-mod-aws-vpc<br/>subnet AZ"]
- kms["tf-mod-aws-kms<br/>CMK arn"]
- ec2["tf-mod-aws-ec2-instance<br/>instance id"]
- ebs["tf-mod-aws-ebs-volume"]
- backup["tf-mod-aws-backup<br/>vault / plan / selection"]
- cw["tf-mod-aws-cloudwatch-log-group<br/>+ EBS metrics"]
+ vpc["terraform-aws-vpc<br/>subnet AZ"]
+ kms["terraform-aws-kms<br/>CMK arn"]
+ ec2["terraform-aws-ec2-instance<br/>instance id"]
+ ebs["terraform-aws-ebs-volume"]
+ backup["terraform-aws-backup<br/>vault / plan / selection"]
+ cw["terraform-aws-cloudwatch-log-group<br/>+ EBS metrics"]
 
  vpc -->|"availability_zone"| ebs
  kms -->|"kms_key_arn"| ebs
@@ -63,7 +63,7 @@ flowchart LR
 
 ```mermaid
 flowchart TD
- subgraph mod["tf-mod-aws-ebs-volume"]
+ subgraph mod["terraform-aws-ebs-volume"]
  vol["aws_ebs_volume.this<br/>(keystone)<br/>encrypted · gp3 · AZ-pinned"]
  att["aws_volume_attachment.this<br/>for_each attachments"]
  snap["aws_ebs_snapshot.this<br/>optional, guarded for_each"]
@@ -119,7 +119,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📋 AWS Prerequisites
 
 - **No service-linked role** is required for EBS itself.
-- **CMK (optional but recommended for PII).** When `kms_key_arn` is set, the KMS key must already exist and its **key policy** must allow the EC2/EBS usage path — `kms:CreateGrant`, `kms:GenerateDataKeyWithoutPlaintext`, `kms:DescribeKey`, `kms:Decrypt`, `kms:ReEncrypt*` — for the EC2 service and the principals that launch/attach the volume. Wire it from `tf-mod-aws-kms` (`arn` output).
+- **CMK (optional but recommended for PII).** When `kms_key_arn` is set, the KMS key must already exist and its **key policy** must allow the EC2/EBS usage path — `kms:CreateGrant`, `kms:GenerateDataKeyWithoutPlaintext`, `kms:DescribeKey`, `kms:Decrypt`, `kms:ReEncrypt*` — for the EC2 service and the principals that launch/attach the volume. Wire it from `terraform-aws-kms` (`arn` output).
 - **AZ co-location (hard requirement).** A volume can attach **only** to an instance in the **same Availability Zone**; `availability_zone` must match the target instance's AZ. There is no cross-AZ attach.
 - **Attachment requirements.** The target `instance_id` must exist and the chosen `device_name` (e.g. `/dev/sdf`, `/dev/xvdf`) must be free on that instance.
 - **Account-level "encryption by default" (optional).** Enabling EBS encryption-by-default at the account/region level is complementary; this module already forces `encrypted = true`, so the account setting is belt-and-suspenders, not a dependency.
@@ -135,7 +135,7 @@ Least-privilege actions the **Terraform execution identity** needs to manage thi
 ## 📁 Module Structure
 
 ```
-tf-mod-aws-ebs-volume/
+terraform-aws-ebs-volume/
 ├── providers.tf # required_providers (aws >= 6.0, < 7.0); no provider block
 ├── variables.tf # name → AZ → capacity/source → perf → encryption → attachments → snapshot → tags → timeouts
 ├── main.tf # aws_ebs_volume.this + attachment(s) + optional snapshot
@@ -152,7 +152,7 @@ Smallest working call — an encrypted gp3 data volume in a known AZ:
 
 ```hcl
 module "data_volume" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-app-data"
   availability_zone = "us-east-1a" # must match the target instance's AZ
@@ -174,9 +174,9 @@ module "data_volume" {
 
 | Input | Type | Source module |
 |---|---|---|
-| `availability_zone` | `string` (AZ name) | `tf-mod-aws-vpc` (subnet AZ) |
-| `kms_key_arn` | `string` (KMS key ARN) | `tf-mod-aws-kms` |
-| `attachments[*].instance_id` | `string` (instance id) | `tf-mod-aws-ec2-instance` |
+| `availability_zone` | `string` (AZ name) | `terraform-aws-vpc` (subnet AZ) |
+| `kms_key_arn` | `string` (KMS key ARN) | `terraform-aws-kms` |
+| `attachments[*].instance_id` | `string` (instance id) | `terraform-aws-ec2-instance` |
 | `snapshot_id` | `string` (source snapshot) | external / prior snapshot |
 
 ### Emits
@@ -184,7 +184,7 @@ module "data_volume" {
 | Output | Description | Consumed by |
 |---|---|---|
 | `id` | Volume id (`vol-…`) | attachments, monitoring, backup selections |
-| `arn` | Volume ARN — the cross-resource reference type | `tf-mod-aws-backup` selections, IAM policies, Config |
+| `arn` | Volume ARN — the cross-resource reference type | `terraform-aws-backup` selections, IAM policies, Config |
 | `availability_zone` | AZ the volume lives in | instance co-location checks |
 | `size` / `type` / `iops` / `throughput` | Provisioned capacity / performance | capacity planning, dashboards |
 | `encrypted` | Always `true` | compliance assertions |
@@ -205,7 +205,7 @@ module "data_volume" {
 
 ```hcl
 module "data" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-data"
   availability_zone = "us-east-1a"
@@ -224,7 +224,7 @@ provider "aws" {
 }
 
 module "tagged" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-tagged"
   availability_zone = "us-east-1b"
@@ -240,17 +240,17 @@ module "tagged" {
 </details>
 
 <details>
-<summary><strong>3 · Customer-managed CMK wired from <code>tf-mod-aws-kms</code> (preferred for PII)</strong></summary>
+<summary><strong>3 · Customer-managed CMK wired from <code>terraform-aws-kms</code> (preferred for PII)</strong></summary>
 
 ```hcl
 module "data_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/ebs-data"
   # key policy must allow EC2/EBS use: kms:CreateGrant, kms:GenerateDataKeyWithoutPlaintext,...
 }
 
 module "encrypted_data" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-npi-data"
   availability_zone = "us-east-1a"
@@ -265,7 +265,7 @@ module "encrypted_data" {
 
 ```hcl
 module "fast" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-db-scratch"
   availability_zone = "us-east-1a"
@@ -282,7 +282,7 @@ module "fast" {
 
 ```hcl
 module "io2_data" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-oracle-data"
   availability_zone = "us-east-1c"
@@ -294,11 +294,11 @@ module "io2_data" {
 </details>
 
 <details>
-<summary><strong>6 · Attach to an instance wired from <code>tf-mod-aws-ec2-instance</code></strong></summary>
+<summary><strong>6 · Attach to an instance wired from <code>terraform-aws-ec2-instance</code></strong></summary>
 
 ```hcl
 module "app_volume" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-app-data"
   availability_zone = module.app_server.availability_zone # SAME AZ as the instance
@@ -320,7 +320,7 @@ module "app_volume" {
 
 ```hcl
 module "restored" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-restored-data"
   availability_zone = "us-east-1a"
@@ -335,7 +335,7 @@ module "restored" {
 
 ```hcl
 module "warm_restore" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name                       = "casey-warm-restore"
   availability_zone          = "us-east-1a"
@@ -350,7 +350,7 @@ module "warm_restore" {
 
 ```hcl
 module "snapped" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-snapped-data"
   availability_zone = "us-east-1a"
@@ -370,7 +370,7 @@ module "snapped" {
 
 ```hcl
 module "archived" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-quarterly-archive"
   availability_zone = "us-east-1a"
@@ -389,7 +389,7 @@ module "archived" {
 
 ```hcl
 module "guarded" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-guarded-data"
   availability_zone = "us-east-1a"
@@ -404,7 +404,7 @@ module "guarded" {
 
 ```hcl
 module "cluster_disk" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name                 = "casey-cluster-shared"
   availability_zone    = "us-east-1a"
@@ -426,7 +426,7 @@ module "cluster_disk" {
 
 ```hcl
 module "scratch" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-scratch"
   availability_zone = "us-east-1a"
@@ -444,11 +444,11 @@ module "scratch" {
 </details>
 
 <details>
-<summary><strong>14 · Wire into <code>tf-mod-aws-backup</code> for ongoing protection</strong></summary>
+<summary><strong>14 · Wire into <code>terraform-aws-backup</code> for ongoing protection</strong></summary>
 
 ```hcl
 module "data" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-backed-up-data"
   availability_zone = "us-east-1a"
@@ -457,7 +457,7 @@ module "data" {
 }
 
 module "backup" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-backup?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-backup?ref=v1.0.0"
   # Select resources by ARN or by tag — the one-shot snapshot here is for ad-hoc baselines;
   # scheduled protection lives in AWS Backup.
   selection_resource_arns = [module.data.arn]
@@ -471,20 +471,20 @@ module "backup" {
 ```hcl
 # Networking foundation (supplies the AZ)
 module "vpc" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-vpc?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-vpc?ref=v1.0.0"
   name   = "casey-app"
   #... cidr, subnets, etc.
 }
 
 # Customer-managed CMK
 module "ebs_kms" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-kms?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-kms?ref=v1.0.0"
   alias  = "casey/ebs"
 }
 
 # Application instance
 module "app_server" {
-  source    = "git::https://github.com/microsoftexpert/tf-mod-aws-ec2-instance?ref=v1.0.0"
+  source    = "git::https://github.com/microsoftexpert/terraform-aws-ec2-instance?ref=v1.0.0"
   name      = "casey-app-01"
   subnet_id = module.vpc.private_subnet_ids[0]
   #... ami, instance_type, etc.
@@ -492,7 +492,7 @@ module "app_server" {
 
 # This module — encrypted data volume, attached, with a baseline snapshot
 module "app_data" {
-  source = "git::https://github.com/microsoftexpert/tf-mod-aws-ebs-volume?ref=v1.0.0"
+  source = "git::https://github.com/microsoftexpert/terraform-aws-ebs-volume?ref=v1.0.0"
 
   name              = "casey-app-01-data"
   availability_zone = module.app_server.availability_zone # co-located by construction
@@ -597,8 +597,8 @@ Secure-by-default posture and every opt-out, explicitly:
 
 Other principles:
 - **One composite, one keystone.** The volume owns only what is meaningless without it — its attachment(s) and an optional baseline snapshot. The instance and CMK are **consumed by reference**, keeping blast radius to a single volume.
-- **Root volumes are out of scope.** Those belong to `root_block_device` in `tf-mod-aws-ec2-instance`; this module is for additional data volumes and standalone volumes.
-- **One-shot snapshot, not a backup schedule.** Ongoing protection belongs to `tf-mod-aws-backup` (AWS Backup / DLM) — referenced separately by ARN/tag.
+- **Root volumes are out of scope.** Those belong to `root_block_device` in `terraform-aws-ec2-instance`; this module is for additional data volumes and standalone volumes.
+- **One-shot snapshot, not a backup schedule.** Ongoing protection belongs to `terraform-aws-backup` (AWS Backup / DLM) — referenced separately by ARN/tag.
 - **`for_each`, never `count`,** for attachments — keyed by stable caller strings so reorders don't churn the plan.
 - **Primary outputs `id` + `arn`**, plus volume attributes, snapshot identifiers, and `tags_all`.
 
@@ -670,7 +670,7 @@ tags_all = { "DataClass" = "confidential", "Environment" = "prod", "Name" = "cas
 - [Amazon EBS encryption](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html)
 - [Attach an EBS volume to instances (Multi-Attach)](https://docs.aws.amazon.com/ebs/latest/userguide/ebs-volumes-multi.html)
 - Terraform: [`aws_ebs_volume`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ebs_volume) · [`aws_volume_attachment`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/volume_attachment) · [`aws_ebs_snapshot`](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ebs_snapshot)
-- Sibling modules: `tf-mod-aws-ec2-instance`, `tf-mod-aws-kms`, `tf-mod-aws-vpc`, `tf-mod-aws-backup`
+- Sibling modules: `terraform-aws-ec2-instance`, `terraform-aws-kms`, `terraform-aws-vpc`, `terraform-aws-backup`
 - Module internals: `SCOPE.md`
 
 ---
